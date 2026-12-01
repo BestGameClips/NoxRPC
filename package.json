@@ -1416,12 +1416,6 @@
             "scope": "application",
             "description": "Default RPC theme."
           },
-          "noxrpc.discordApplicationId": {
-            "type": "string",
-            "default": "",
-            "scope": "application",
-            "description": "Your own public Discord application ID. No token or secret required."
-          },
           "noxrpc.updates.checkAutomatically": {
             "type": "boolean",
             "default": true,

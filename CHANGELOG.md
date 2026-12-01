@@ -7,8 +7,8 @@ All NoxRPC releases use semantic versioning. Each release documents added, chang
 ### Added
 - Project-specific .rpc and .github-rpc profiles with JSON validation and automatic refresh.
 - Pure Dark, Cyber Blue, Purple Night and Terminal themes, including custom image overrides.
-- User-owned Discord application ID configuration.
-- Automatic stable release checks on startup and every six hours, manual update checks, and release notes command.
+- Dedicated Discord application ID; no user configuration required.
+- Automatic stable release checks on startup and every six hours, manual update checks, release notes command, and confirmed VSIX installation with SHA-256 verification.
 - Tag-driven GitHub release packaging with VSIX and SHA-256 checksum.
 
 ### Changed
