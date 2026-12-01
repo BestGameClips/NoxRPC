@@ -26,6 +26,15 @@
           "type": "string"
         }
       }
+    },
+    "theme": {
+      "enum": [
+        "pure-dark",
+        "cyber-blue",
+        "purple-night",
+        "terminal"
+      ],
+      "default": "pure-dark"
     }
   }
 }

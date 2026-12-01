@@ -1,3 +1,4 @@
+import { registerUpdates } from "./updates";
 import { registerProfiles } from "./profiles";
 import { commands, window, workspace, type ExtensionContext } from "vscode";
 import { getApplicationId } from "./helpers/getApplicationId";
@@ -22,6 +23,7 @@ export const registerListeners = (ctx: ExtensionContext) => {
         controller.debug = config.get(CONFIG_KEYS.Behaviour.Debug) ?? false;
         editor.updateStatusBarFromConfig();
 
+        if (!clientId) { await controller.disable(); return; }
         if (controller.client.clientId !== clientId) {
             if (!isEnabled) await controller.disable();
             await controller.login();
@@ -187,9 +189,13 @@ export async function activate(ctx: ExtensionContext) {
     editor.setStatusBarItem(StatusBarMode.Pending);
     registerCommands(ctx);
     registerListeners(ctx);
+    registerUpdates(ctx);
     registerProfiles(ctx, () => { void controller.sendActivity().catch(() => undefined); });
 
-    if (!getConfig().get(CONFIG_KEYS.Enable)) await controller.disable();
+    if (!getConfig().get(CONFIG_KEYS.Enable) || !getApplicationId(getConfig()).clientId) {
+        await controller.disable();
+        if (!getApplicationId(getConfig()).clientId) void window.showInformationMessage("NoxRPC: configure your Discord Application ID in user settings.");
+    }
 }
 
 export async function deactivate() {

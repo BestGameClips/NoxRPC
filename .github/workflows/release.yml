@@ -1,0 +1,45 @@
+name: Publish NoxRPC release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Validate version and release notes
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          git fetch origin main
+          git merge-base --is-ancestor HEAD origin/main
+          awk -v heading="## [$VERSION]" 'index($0,heading)==1 { found=1; next } found && /^## / { exit } found {print}' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
+      - run: npx vsce package --no-dependencies --out noxrpc.vsix
+      - run: sha256sum noxrpc.vsix > noxrpc.vsix.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: |
+            noxrpc.vsix
+            noxrpc.vsix.sha256
+            release-notes.md
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "NoxRPC $GITHUB_REF_NAME" --notes-file release-notes.md noxrpc.vsix noxrpc.vsix.sha256

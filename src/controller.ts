@@ -38,7 +38,8 @@ export class RPCController {
 
         editor.setStatusBarItem(StatusBarMode.Pending);
 
-        this.client.login().catch(async (error: Error) => {
+        this.enabled = !!clientId && !!config.get(CONFIG_KEYS.Enable);
+        if (this.enabled) this.client.login().catch(async (error: Error) => {
             const config = getConfig();
 
             logError("Encountered following error while trying to login:", error);
@@ -166,6 +167,7 @@ export class RPCController {
 
     async login() {
         const { clientId } = getApplicationId(getConfig());
+        if (!clientId) throw new Error("Configure noxrpc.discordApplicationId first");
         logInfo("[004] Debug:", `Logging in with client ID "${clientId}"`);
         logInfo("[004] Debug:", "Login - isConnected", this.client.isConnected, "isReady", this.client.clientId);
         logInfo("[004] Debug:", `Login - ${this.client}`);
@@ -217,6 +219,7 @@ export class RPCController {
     async enable() {
         logInfo("[004] Debug:", "Enabling Discord Rich Presence");
 
+        if (!getApplicationId(getConfig()).clientId) return;
         this.enabled = true;
 
         await this.login();

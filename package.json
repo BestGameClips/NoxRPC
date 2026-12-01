@@ -124,6 +124,21 @@
         "command": "noxrpc.createProfile",
         "title": "Create Project Profile",
         "category": "NoxRPC"
+      },
+      {
+        "command": "noxrpc.checkUpdates",
+        "title": "Check for Updates",
+        "category": "NoxRPC"
+      },
+      {
+        "command": "noxrpc.releaseNotes",
+        "title": "View Release Notes",
+        "category": "NoxRPC"
+      },
+      {
+        "command": "noxrpc.selectTheme",
+        "title": "Select Default Theme",
+        "category": "NoxRPC"
       }
     ],
     "configuration": [
@@ -1388,6 +1403,30 @@
             "default": "",
             "scope": "application",
             "description": "Optional public GitHub URL for the fallback profile."
+          },
+          "noxrpc.theme": {
+            "type": "string",
+            "enum": [
+              "pure-dark",
+              "cyber-blue",
+              "purple-night",
+              "terminal"
+            ],
+            "default": "pure-dark",
+            "scope": "application",
+            "description": "Default RPC theme."
+          },
+          "noxrpc.discordApplicationId": {
+            "type": "string",
+            "default": "",
+            "scope": "application",
+            "description": "Your own public Discord application ID. No token or secret required."
+          },
+          "noxrpc.updates.checkAutomatically": {
+            "type": "boolean",
+            "default": true,
+            "scope": "application",
+            "description": "Check GitHub Releases for stable updates."
           }
         }
       }
@@ -1413,7 +1452,7 @@
     }
   },
   "engines": {
-    "vscode": "^1.57.0"
+    "vscode": "^1.85.0"
   },
   "packageManager": "npm@12.2.1",
   "allowScripts": {

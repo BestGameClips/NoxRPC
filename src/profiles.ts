@@ -1,4 +1,4 @@
-import { workspace, window, Uri, commands, type ExtensionContext } from "vscode";
+import { workspace, window, Uri, commands, ConfigurationTarget, type ExtensionContext } from "vscode";
 import type { SetActivity } from "@xhayper/discord-rpc";
 import { dataClass } from "./data";
 import { isExcluded } from "./helpers/isExcluded";
@@ -7,7 +7,10 @@ import { CONFIG_KEYS } from "./constants";
 
 const assets = "https://raw.githubusercontent.com/BestGameClips/NoxRPC/noxrpc/project-profiles/assets/themes/";
 const trust = () => (workspace as typeof workspace & { isTrusted?: boolean }).isTrusted === true;
-type Profile = { enabled?: boolean; github?: string; images?: { large?: string; small?: string }; showTimestamp?: boolean };
+const themes = ["pure-dark", "cyber-blue", "purple-night", "terminal"] as const;
+type Theme = typeof themes[number];
+const isTheme = (v: unknown): v is Theme => themes.includes(v as Theme);
+type Profile = { theme?: Theme; enabled?: boolean; github?: string; images?: { large?: string; small?: string }; showTimestamp?: boolean };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 function github(v: unknown): string | undefined {
     if (typeof v !== "string") return;
@@ -27,6 +30,7 @@ function image(v: unknown): string | undefined {
 }
 function validate(v: unknown): Profile {
     if (!object(v) || (v.version !== undefined && v.version !== 1)) throw new Error("Invalid profile");
+    if (v.theme !== undefined && !isTheme(v.theme)) throw new Error("Invalid theme");
     if (v.enabled !== undefined && typeof v.enabled !== "boolean") throw new Error("Invalid enabled");
     if (v.showTimestamp !== undefined && typeof v.showTimestamp !== "boolean") throw new Error("Invalid showTimestamp");
     if (v.github !== undefined && v.github !== "" && v.github !== "auto" && !github(v.github)) throw new Error("Invalid GitHub URL");
@@ -67,10 +71,14 @@ export async function pureActivity(previous: SetActivity): Promise<SetActivity> 
         const remote = dataClass.gitRemoteUrl;
         if (remote?.source === "github.com" && !isExcluded(config.get(CONFIG_KEYS.Ignore.Repositories)!, remote.toString("https").replace(/\.git$/, "")) && !isExcluded(config.get(CONFIG_KEYS.Ignore.Organizations)!, remote.owner) && !isExcluded(config.get(CONFIG_KEYS.Ignore.GitHosts)!, remote.source)) url = github("https://github.com/" + remote.owner + "/" + remote.name);
     }
+    const chosen = profile.theme ?? workspace.getConfiguration("noxrpc").get("theme");
+    const theme = !privateMode && isTheme(chosen) ? chosen : "pure-dark";
+    const large = assets + (theme === "pure-dark" ? "keyboard.png" : theme + "-keyboard.png");
+    const small = assets + (theme === "pure-dark" ? "moon.png" : theme + "-moon.png");
     return {
         details: "Idling",
-        largeImageKey: privateMode ? assets + "keyboard.png" : image(profile.images?.large) ?? assets + "keyboard.png",
-        smallImageKey: privateMode ? assets + "moon.png" : image(profile.images?.small) ?? assets + "moon.png",
+        largeImageKey: privateMode ? large : image(profile.images?.large) ?? large,
+        smallImageKey: privateMode ? small : image(profile.images?.small) ?? small,
         ...(profile.showTimestamp !== false && config.get(CONFIG_KEYS.Status.ShowElapsedTime) ? { startTimestamp: previous.startTimestamp ?? Date.now() } : {}),
         ...(!privateMode && url ? { buttons: [{ label: "GitHub", url }] } : {})
     };
@@ -80,13 +88,17 @@ export function registerProfiles(ctx: ExtensionContext, refresh: () => void) {
     ctx.subscriptions.push(watcher, watcher.onDidChange(refresh), watcher.onDidCreate(refresh), watcher.onDidDelete(refresh),
         workspace.onDidChangeWorkspaceFolders(refresh),
         commands.registerCommand("noxrpc.reloadProfile", refresh),
+        commands.registerCommand("noxrpc.selectTheme", async () => {
+            const theme = await window.showQuickPick([...themes]);
+            if (theme) await workspace.getConfiguration("noxrpc").update("theme", theme, ConfigurationTarget.Global);
+        }),
         commands.registerCommand("noxrpc.createProfile", async () => {
             const folder = root();
             if (!folder || !trust()) return void window.showWarningMessage("Open a trusted project first.");
             const uri = Uri.joinPath(folder.uri, ".rpc");
             try { await workspace.fs.stat(uri); } catch (e) {
                 if ((e as { code?: string }).code !== "FileNotFound") throw e;
-                await workspace.fs.writeFile(uri, Buffer.from(JSON.stringify({version:1,enabled:true,github:"",showTimestamp:true}, null, 2)));
+                await workspace.fs.writeFile(uri, Buffer.from(JSON.stringify({version:1,enabled:true,theme:"pure-dark",github:"",showTimestamp:true}, null, 2)));
             }
             await window.showTextDocument(await workspace.openTextDocument(uri));
         }));
