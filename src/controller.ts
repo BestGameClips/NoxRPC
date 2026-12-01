@@ -1,8 +1,9 @@
 import { type Disposable, type WindowState, debug, languages, window, workspace } from "vscode";
 import { type SetActivity, type SetActivityResponse, Client } from "@xhayper/discord-rpc";
 import type { GatewayActivityButton } from "discord-api-types/v10";
+import { pureActivity } from "./profiles";
 import { getApplicationId } from "./helpers/getApplicationId";
-import { activity, onDiagnosticsChange } from "./activity";
+import { onDiagnosticsChange } from "./activity";
 import { StatusBarMode, editor } from "./editor";
 import { validURL } from "./helpers/validURL";
 import { throttle } from "./helpers/throttle";
@@ -177,11 +178,12 @@ export class RPCController {
         else if (!this.client.isConnected) await this.client.login();
     }
 
-    async sendActivity(isViewing = false, isIdling = false): Promise<SetActivityResponse | undefined> {
+    async sendActivity(_isViewing = false, isIdling = false): Promise<SetActivityResponse | undefined> {
         if (!this.enabled) return;
         if (this.manualIdleMode) isIdling = this.manualIdling;
         this.checkCanSend(isIdling);
-        this.state = await activity(this.state, isViewing, isIdling);
+        this.state = await pureActivity(this.state);
+        if (Object.keys(this.state).length === 0 || !this.canSendActivity) return void this.client.user?.clearActivity(process.pid);
         this.state.instance = true;
         if (!this.state || Object.keys(this.state).length === 0 || !this.canSendActivity)
             return void this.client.user?.clearActivity(process.pid);

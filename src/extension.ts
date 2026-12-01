@@ -1,3 +1,4 @@
+import { registerProfiles } from "./profiles";
 import { commands, window, workspace, type ExtensionContext } from "vscode";
 import { getApplicationId } from "./helpers/getApplicationId";
 import { StatusBarMode, editor } from "./editor";
@@ -28,6 +29,7 @@ export const registerListeners = (ctx: ExtensionContext) => {
         }
 
         controller.manualIdleMode = config.get(CONFIG_KEYS.Status.Idle.Check) === false;
+        await controller.sendActivity();
     });
 
     ctx.subscriptions.push(onConfigurationChanged);
@@ -185,6 +187,7 @@ export async function activate(ctx: ExtensionContext) {
     editor.setStatusBarItem(StatusBarMode.Pending);
     registerCommands(ctx);
     registerListeners(ctx);
+    registerProfiles(ctx, () => { void controller.sendActivity().catch(() => undefined); });
 
     if (!getConfig().get(CONFIG_KEYS.Enable)) await controller.disable();
 }
