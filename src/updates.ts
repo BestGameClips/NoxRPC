@@ -53,7 +53,7 @@ function download(url: string, limit: number, redirects = 0): Promise<Buffer> {
     });
 }
 async function install(tag: string) {
-    if (!/^v\\d+\\.\\d+\\.\\d+$/.test(tag)) throw new Error("Invalid release tag");
+    if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error("Invalid release tag");
     const base = releases + "/download/" + tag + "/";
     await window.withProgress({location: ProgressLocation.Notification, title:"NoxRPC: Downloading and verifying update"}, async () => {
         const [vsix, checksum] = await Promise.all([download(base+"noxrpc.vsix", 64*1024*1024), download(base+"noxrpc.vsix.sha256", 4096)]);
