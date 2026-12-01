@@ -1,207 +1,49 @@
-import { registerUpdates } from "./updates";
+import { commands, window, workspace, ConfigurationTarget, type ExtensionContext } from "vscode";
 import { registerProfiles } from "./profiles";
-import { commands, window, workspace, type ExtensionContext } from "vscode";
-import { getApplicationId } from "./helpers/getApplicationId";
-import { StatusBarMode, editor } from "./editor";
+import { registerUpdates } from "./updates";
 import { RPCController } from "./controller";
-import { CONFIG_KEYS } from "./constants";
+import { getApplicationId } from "./helpers/getApplicationId";
 import { getConfig } from "./config";
-import { logInfo } from "./logger";
+import { CONFIG_KEYS } from "./constants";
+import { StatusBarMode, editor } from "./editor";
+import { logInfo, logError, outputChannel } from "./logger";
 import { dataClass } from "./data";
 
-const controller = new RPCController(
-    getApplicationId(getConfig()).clientId,
-    getConfig().get(CONFIG_KEYS.Behaviour.Debug)
-);
-
-export const registerListeners = (ctx: ExtensionContext) => {
-    const onConfigurationChanged = workspace.onDidChangeConfiguration(async () => {
-        const config = getConfig();
-        const clientId = getApplicationId(config).clientId;
-        const isEnabled = config.get(CONFIG_KEYS.Enable);
-
-        controller.debug = config.get(CONFIG_KEYS.Behaviour.Debug) ?? false;
-        editor.updateStatusBarFromConfig();
-
-        if (!clientId) { await controller.disable(); return; }
-        if (controller.client.clientId !== clientId) {
-            if (!isEnabled) await controller.disable();
-            await controller.login();
-            if (isEnabled) await controller.enable();
-        }
-
-        controller.manualIdleMode = config.get(CONFIG_KEYS.Status.Idle.Check) === false;
-        await controller.sendActivity();
-    });
-
-    ctx.subscriptions.push(onConfigurationChanged);
-};
-
-export const registerCommands = (ctx: ExtensionContext) => {
-    const config = getConfig();
-
-    const enable = async (update = true) => {
-        if (update)
-            try {
-                await config.update(CONFIG_KEYS.Enable, true);
-            } catch {}
-
-        await controller.enable();
-    };
-
-    const disable = async (update = true) => {
-        if (update)
-            try {
-                await config.update(CONFIG_KEYS.Enable, false);
-            } catch {}
-
-        await controller.disable();
-
-        logInfo("[003] Destroyed Discord RPC client");
-        editor.setStatusBarItem(StatusBarMode.Disabled);
-    };
-
-    const togglePrivacyMode = async (activate: boolean) => {
-        try {
-            await config.update(CONFIG_KEYS.App.PrivacyMode, activate);
-        } catch {}
-
-        await controller.sendActivity(dataClass.editor != null);
-    };
-
-    const enableCommand = commands.registerCommand("vscord.enable", async () => {
-        await disable(false);
-        await enable(false);
-
-        logInfo("Enabled Discord Rich Presence.");
-
-        if (!config.get(CONFIG_KEYS.Behaviour.SuppressNotifications))
-            await window.showInformationMessage("Enabled Discord Rich Presence");
-    });
-
-    const disableCommand = commands.registerCommand("vscord.disable", async () => {
-        logInfo("Disabled Discord Rich Presence");
-
-        await disable(false);
-
-        if (!config.get(CONFIG_KEYS.Behaviour.SuppressNotifications))
-            await window.showInformationMessage("Disabled Discord Rich Presence");
-    });
-
-    const enableWorkspaceCommand = commands.registerCommand("vscord.workspace.enable", async () => {
-        logInfo("Enabled Discord Rich Presence");
-
-        await disable();
-        await enable();
-
-        if (!config.get(CONFIG_KEYS.Behaviour.SuppressNotifications))
-            await window.showInformationMessage("Enabled Discord Rich Presence for this workspace");
-    });
-
-    const disableWorkspaceCommand = commands.registerCommand("vscord.workspace.disable", async () => {
-        logInfo("Disabled Discord Rich Presence");
-
-        await disable();
-
-        if (!config.get(CONFIG_KEYS.Behaviour.SuppressNotifications))
-            await window.showInformationMessage("Disabled Discord Rich Presence for this workspace");
-    });
-
-    const reconnectCommand = commands.registerCommand("vscord.reconnect", async () => {
-        logInfo("Reconnecting to Discord Gateway...");
-
-        editor.setStatusBarItem(StatusBarMode.Pending);
-
-        await controller
-            .login()
-            .then(async () => await controller.enable())
-            .catch(() => {
-                if (!config.get(CONFIG_KEYS.Behaviour.SuppressNotifications))
-                    window.showErrorMessage("Failed to reconnect to Discord Gateway");
-                editor.setStatusBarItem(StatusBarMode.Disconnected);
-            });
-    });
-
-    const disconnectCommand = commands.registerCommand("vscord.disconnect", async () => {
-        logInfo("Disconnecting from Discord Gateway...");
-
-        await controller.destroy();
-
-        editor.setStatusBarItem(StatusBarMode.Disconnected);
-    });
-
-    const enablePrivacyModeCommand = commands.registerCommand("vscord.enablePrivacyMode", async () => {
-        logInfo("Enabled Privacy Mode");
-
-        await togglePrivacyMode(true);
-
-        if (!config.get(CONFIG_KEYS.Behaviour.SuppressNotifications))
-            await window.showInformationMessage("Enabled Privacy Mode.");
-    });
-
-    const disablePrivacyModeCommand = commands.registerCommand("vscord.disablePrivacyMode", async () => {
-        logInfo("Disabled Privacy Mode");
-
-        await togglePrivacyMode(false);
-
-        if (!config.get(CONFIG_KEYS.Behaviour.SuppressNotifications))
-            await window.showInformationMessage("Disabled Privacy Mode.");
-    });
-
-    const startIdlingCommand = commands.registerCommand("vscord.startIdling", async () => {
-        logInfo("Started Idling");
-
-        controller.manualIdling = true;
-        await controller.sendActivity(false, true);
-
-        if (!config.get(CONFIG_KEYS.Behaviour.SuppressNotifications))
-            await window.showInformationMessage("Started Idling.");
-    });
-
-    const stopIdlingCommand = commands.registerCommand("vscord.stopIdling", async () => {
-        logInfo("Stopped Idling");
-
-        controller.manualIdling = false;
-        await controller.sendActivity();
-
-        if (!config.get(CONFIG_KEYS.Behaviour.SuppressNotifications))
-            await window.showInformationMessage("Stopped Idling.");
-    });
-
-    ctx.subscriptions.push(
-        enableCommand,
-        disableCommand,
-        enableWorkspaceCommand,
-        disableWorkspaceCommand,
-        reconnectCommand,
-        disconnectCommand,
-        enablePrivacyModeCommand,
-        disablePrivacyModeCommand,
-        startIdlingCommand,
-        stopIdlingCommand
-    );
-
-    logInfo("Registered Discord Rich Presence commands");
-};
-
+const controller = new RPCController(getApplicationId(getConfig()).clientId, getConfig().get(CONFIG_KEYS.Behaviour.Debug));
+const refresh = () => { void controller.sendActivity().catch(logError); };
 export async function activate(ctx: ExtensionContext) {
-    logInfo("Discord Rich Presence for VS Code activated.");
-    editor.setStatusBarItem(StatusBarMode.Pending);
-    registerCommands(ctx);
-    registerListeners(ctx);
+    logInfo("NoxRPC activated.");
+    const notify = (message: string) => { if (!getConfig().get(CONFIG_KEYS.Behaviour.SuppressNotifications)) void window.showInformationMessage("NoxRPC: " + message); };
+    const register = (id: string, handler: () => unknown) => ctx.subscriptions.push(commands.registerCommand("noxrpc." + id, async () => {
+        try { await handler(); } catch (e) { logError(e); void window.showErrorMessage("NoxRPC: operation failed. See the NoxRPC output channel."); }
+    }));
+    register("enable", async () => { await getConfig().update(CONFIG_KEYS.Enable, true, ConfigurationTarget.Global); await controller.enable(); notify("Presence enabled."); });
+    register("disable", async () => { await getConfig().update(CONFIG_KEYS.Enable, false, ConfigurationTarget.Global); await controller.disable(); editor.setStatusBarItem(StatusBarMode.Disabled); notify("Presence disabled."); });
+    register("reconnect", async () => { if (!getConfig().get(CONFIG_KEYS.Enable)) return void window.showWarningMessage("NoxRPC: enable presence first."); await controller.login(); await controller.enable(); notify("Connected to Discord."); });
+    register("disconnect", async () => { await controller.destroy(); editor.setStatusBarItem(StatusBarMode.Disconnected); notify("Disconnected from Discord."); });
+    register("enablePrivacyMode", async () => { await getConfig().update(CONFIG_KEYS.App.PrivacyMode, true, ConfigurationTarget.Global); refresh(); notify("Privacy mode enabled."); });
+    register("disablePrivacyMode", async () => { await getConfig().update(CONFIG_KEYS.App.PrivacyMode, false, ConfigurationTarget.Global); refresh(); notify("Privacy mode disabled."); });
+    register("showOutput", () => outputChannel.show(true));
+    register("resetTimer", async () => { delete controller.state.startTimestamp; await controller.sendActivity(); notify("Activity timer reset."); });
+    ctx.subscriptions.push(workspace.onDidChangeConfiguration(async event => {
+        if (!event.affectsConfiguration("noxrpc")) return;
+        try {
+            const config = getConfig();
+            controller.debug = config.get(CONFIG_KEYS.Behaviour.Debug) ?? false;
+            editor.updateStatusBarFromConfig();
+            if (event.affectsConfiguration("noxrpc.enable")) {
+                if (config.get(CONFIG_KEYS.Enable)) await controller.enable();
+                else { await controller.disable(); editor.setStatusBarItem(StatusBarMode.Disabled); }
+            } else refresh();
+        } catch (e) { logError(e); }
+    }));
+    registerProfiles(ctx, refresh);
     registerUpdates(ctx);
-    registerProfiles(ctx, () => { void controller.sendActivity().catch(() => undefined); });
-
-    if (!getConfig().get(CONFIG_KEYS.Enable) || !getApplicationId(getConfig()).clientId) {
-        await controller.disable();
-        if (!getApplicationId(getConfig()).clientId) void window.showInformationMessage("NoxRPC: configure your Discord Application ID in user settings.");
-    }
+    if (!getConfig().get(CONFIG_KEYS.Enable)) await controller.disable();
 }
-
 export async function deactivate() {
-    logInfo("Discord Rich Presence for VS Code deactivated.");
     editor.dispose();
     dataClass.dispose();
     await controller.destroy();
-    logInfo("[004] Destroyed Discord RPC client");
+    outputChannel.dispose();
 }

@@ -2,7 +2,26 @@
 
 All NoxRPC releases use semantic versioning. Each release documents added, changed, fixed, removed and security-related behavior as applicable.
 
-## [1.0.0] - Unreleased
+## [1.1.0] - Unreleased
+
+### Added
+- Project theme picker and custom image editor.
+- Example profiles for all four themes, private mode and GitHub remote detection.
+- Reset Activity Timer and Show Output commands.
+
+### Changed
+- Unified command identifiers, configuration namespace, status bar and output channel under NoxRPC.
+- Simplified settings to remove controls that do not affect fixed Idling presence.
+- Selecting a project theme clears custom image overrides.
+
+### Removed
+- Obsolete Start Idle and Stop Idle commands; Idling remains fixed.
+- Legacy VSCord command identifiers. Existing vscord settings are no longer used.
+
+### Validation
+- Compilation and live VS Code / Discord testing pending.
+
+## [1.0.0] - Development history
 
 ### Added
 - Project-specific .rpc and .github-rpc profiles with JSON validation and automatic refresh.

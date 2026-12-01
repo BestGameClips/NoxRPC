@@ -1,4 +1,4 @@
-import { workspace, window, Uri, commands, ConfigurationTarget, type ExtensionContext } from "vscode";
+import { workspace, window, Uri, commands, ConfigurationTarget, WorkspaceEdit, Range, type ExtensionContext } from "vscode";
 import type { SetActivity } from "@xhayper/discord-rpc";
 import { dataClass } from "./data";
 import { isExcluded } from "./helpers/isExcluded";
@@ -83,24 +83,67 @@ export async function pureActivity(previous: SetActivity): Promise<SetActivity> 
         ...(!privateMode && url ? { buttons: [{ label: "GitHub", url }] } : {})
     };
 }
+const themeLabels: Record<Theme, string> = {"pure-dark":"Pure Dark","cyber-blue":"Cyber Blue","purple-night":"Purple Night","terminal":"Terminal"};
+async function chooseTheme(): Promise<Theme | undefined> {
+    const picked = await window.showQuickPick(themes.map(id => ({label:themeLabels[id], description:id, id})), {placeHolder:"Choose an RPC theme"});
+    return picked?.id;
+}
+async function profileFile(create: boolean): Promise<Uri | undefined> {
+    const folder = root();
+    if (!folder || !trust()) { void window.showWarningMessage("NoxRPC: open a trusted project first."); return; }
+    for (const name of [".rpc", ".github-rpc"]) {
+        const uri = Uri.joinPath(folder.uri, name);
+        try {
+            const stat = await workspace.fs.stat(uri);
+            if (stat.size > 16384 || (stat.type & 64) || !(stat.type & 1)) throw new Error("Invalid profile file");
+            return uri;
+        } catch (e) { if ((e as {code?:string}).code !== "FileNotFound") throw e; }
+    }
+    if (!create) return;
+    const uri = Uri.joinPath(folder.uri, ".rpc");
+    await workspace.fs.writeFile(uri, Buffer.from(JSON.stringify({version:1,enabled:true,github:"",showTimestamp:true},null,2)+"\n"));
+    return uri;
+}
+async function editProfile(change: (p: Profile) => Profile) {
+    const uri = await profileFile(true);
+    if (!uri) return;
+    const doc = await workspace.openTextDocument(uri);
+    if (doc.isDirty) { void window.showWarningMessage("NoxRPC: save the profile before changing its settings."); return; }
+    const value = validate(JSON.parse(doc.getText()));
+    const next = validate(change(value));
+    const edit = new WorkspaceEdit();
+    edit.replace(uri, new Range(doc.positionAt(0), doc.positionAt(doc.getText().length)), JSON.stringify(next,null,2)+"\n");
+    if (!await workspace.applyEdit(edit) || !await doc.save()) throw new Error("Could not save profile");
+}
 export function registerProfiles(ctx: ExtensionContext, refresh: () => void) {
     const watcher = workspace.createFileSystemWatcher("**/{.rpc,.github-rpc}");
     ctx.subscriptions.push(watcher, watcher.onDidChange(refresh), watcher.onDidCreate(refresh), watcher.onDidDelete(refresh),
         workspace.onDidChangeWorkspaceFolders(refresh),
+        window.onDidChangeActiveTextEditor(refresh),
         commands.registerCommand("noxrpc.reloadProfile", refresh),
         commands.registerCommand("noxrpc.selectTheme", async () => {
-            const theme = await window.showQuickPick([...themes]);
-            if (theme) await workspace.getConfiguration("noxrpc").update("theme", theme, ConfigurationTarget.Global);
+            const theme = await chooseTheme();
+            if (theme) { await workspace.getConfiguration("noxrpc").update("theme", theme, ConfigurationTarget.Global); refresh(); }
+        }),
+        commands.registerCommand("noxrpc.selectProjectTheme", async () => {
+            const theme = await chooseTheme();
+            if (theme) { await editProfile(p => { const {images, ...rest} = p; return {...rest,theme}; }); refresh(); }
+        }),
+        commands.registerCommand("noxrpc.customImages", async () => {
+            const large = await window.showInputBox({prompt:"Large image HTTPS URL (empty to use theme)", validateInput:v => !v || image(v) ? undefined : "Use a supported GitHub or Discord HTTPS image URL."});
+            if (large === undefined) return;
+            const small = await window.showInputBox({prompt:"Small image HTTPS URL (empty to use theme)", validateInput:v => !v || image(v) ? undefined : "Use a supported GitHub or Discord HTTPS image URL."});
+            if (small === undefined) return;
+            await editProfile(p => ({...p, images:{...(large ? {large} : {}), ...(small ? {small} : {})}})); refresh();
         }),
         commands.registerCommand("noxrpc.createProfile", async () => {
-            const folder = root();
-            if (!folder || !trust()) return void window.showWarningMessage("Open a trusted project first.");
-            const uri = Uri.joinPath(folder.uri, ".rpc");
-            try { await workspace.fs.stat(uri); } catch (e) {
-                if ((e as { code?: string }).code !== "FileNotFound") throw e;
-                await workspace.fs.writeFile(uri, Buffer.from(JSON.stringify({version:1,enabled:true,theme:"pure-dark",github:"",showTimestamp:true}, null, 2)));
-            }
-            await window.showTextDocument(await workspace.openTextDocument(uri));
+            const uri = await profileFile(true);
+            if (uri) await window.showTextDocument(await workspace.openTextDocument(uri));
+        }),
+        commands.registerCommand("noxrpc.editProfile", async () => {
+            const uri = await profileFile(false);
+            if (uri) await window.showTextDocument(await workspace.openTextDocument(uri));
+            else void window.showInformationMessage("NoxRPC: no project profile. Use Create Project Profile.");
         }));
     const trusted = workspace as typeof workspace & { onDidGrantWorkspaceTrust?: (fn: () => void) => {dispose(): void} };
     if (trusted.onDidGrantWorkspaceTrust) ctx.subscriptions.push(trusted.onDidGrantWorkspaceTrust(refresh));

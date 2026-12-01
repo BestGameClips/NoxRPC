@@ -28,7 +28,7 @@ interface Buttons {
 }
 
 export interface ExtensionConfigurationType {
-    enable: string;
+    enable: boolean;
     "app.id": string;
     "app.name": "Code" | "Visual Studio Code" | "VSCodium" | "Antigravity" | "Cursor" | "Custom";
     "app.privacyMode.enable": boolean;
@@ -320,4 +320,145 @@ export type WorkspaceConfigurationWithType<Configuration extends Record<string, 
 
 export type ExtensionConfiguration = WorkspaceConfigurationWithType<ExtensionConfigurationType>;
 
-export const getConfig = () => workspace.getConfiguration("vscord") as ExtensionConfiguration;
+const internalDefaults: Record<string, unknown> = {
+  "app.name": "Code",
+  "app.id": "782685898163617802",
+  "status.resetElapsedTimePerFile": false,
+  "status.problems.enabled": false,
+  "status.problems.text": "- {problems_count} {problems_pluralize} found",
+  "status.problems.countedSeverities": [
+    "error",
+    "warning"
+  ],
+  "status.idle.check": false,
+  "status.idle.enabled": true,
+  "status.idle.disconnectOnIdle": false,
+  "status.idle.resetElapsedTime": false,
+  "status.idle.timeout": 0,
+  "status.details.enabled": true,
+  "status.details.idle.enabled": true,
+  "status.details.text.idle": "Idling",
+  "status.details.text.editing": "In {workspace} {problems}",
+  "status.details.text.debugging": "Debugging {file_name}{file_extension}",
+  "status.details.text.viewing": "In {workspace} {problems}",
+  "status.details.text.notInFile": "Not in a file!",
+  "status.details.text.noWorkSpaceText": "no workspace",
+  "status.state.enabled": true,
+  "status.state.debugging.enabled": true,
+  "status.state.idle.enabled": true,
+  "status.state.text.idle": "",
+  "status.state.text.editing": "Working on {file_name}{file_extension}:{current_line}:{current_column}",
+  "status.state.text.debugging": "Debugging: {workspace}",
+  "status.state.text.viewing": "Viewing {file_name}{file_extension}",
+  "status.state.text.notInFile": "",
+  "status.state.text.noWorkspaceFound": "No workspace.",
+  "status.image.large.idle.key": "https://raw.githubusercontent.com/LeonardSSH/vscord/main/assets/icons/idle-{app_id}.png",
+  "status.image.large.idle.text": "Idling",
+  "status.image.large.viewing.key": "https://raw.githubusercontent.com/LeonardSSH/vscord/main/assets/icons/{lang}.png",
+  "status.image.large.viewing.text": "Viewing a {LANG} file",
+  "status.image.large.editing.key": "https://raw.githubusercontent.com/LeonardSSH/vscord/main/assets/icons/{lang}.png",
+  "status.image.large.editing.text": "Editing a {LANG} file",
+  "status.image.large.debugging.key": "https://raw.githubusercontent.com/LeonardSSH/vscord/main/assets/icons/debugging.png",
+  "status.image.large.debugging.text": "Debugging a {LANG} file",
+  "status.image.large.notInFile.key": "https://raw.githubusercontent.com/LeonardSSH/vscord/main/assets/icons/idle-{app_id}.png",
+  "status.image.large.notInFile.text": "",
+  "status.image.small.idle.key": "https://raw.githubusercontent.com/LeonardSSH/vscord/main/assets/icons/idle.png",
+  "status.image.small.idle.text": "zZz",
+  "status.image.small.viewing.key": "https://raw.githubusercontent.com/LeonardSSH/vscord/main/assets/icons/{app_id}.png",
+  "status.image.small.viewing.text": "{app_name}",
+  "status.image.small.editing.key": "https://raw.githubusercontent.com/LeonardSSH/vscord/main/assets/icons/{app_id}.png",
+  "status.image.small.editing.text": "{app_name}",
+  "status.image.small.debugging.key": "https://raw.githubusercontent.com/LeonardSSH/vscord/main/assets/icons/debugging.png",
+  "status.image.small.debugging.text": "{app_name}",
+  "status.image.small.notInFile.key": "https://raw.githubusercontent.com/LeonardSSH/vscord/main/assets/icons/idle.png",
+  "status.image.small.notInFile.text": "Snoozin...",
+  "status.buttons": {
+    "button1": {
+      "enabled": true,
+      "active": {
+        "enabled": true,
+        "label": "Active Label Button 1",
+        "url": "https://github.com/leonardssh/vscord"
+      },
+      "inactive": {
+        "enabled": true,
+        "label": "Inactive Label Button 1",
+        "url": "https://github.com/leonardssh/vscord"
+      },
+      "idle": {
+        "enabled": true,
+        "label": "Idle Label Button 1",
+        "url": "https://github.com/leonardssh/vscord"
+      },
+      "git": {
+        "active": {
+          "enabled": true,
+          "label": "View Repository",
+          "url": "{git_url}"
+        },
+        "inactive": {
+          "enabled": true,
+          "label": "View Repository",
+          "url": "{git_url}"
+        },
+        "idle": {
+          "enabled": true,
+          "label": "View Repository",
+          "url": "{git_url}"
+        }
+      }
+    }
+  },
+  "status.buttons.button1.enabled": true,
+  "status.buttons.button1.active.enabled": false,
+  "status.buttons.button1.active.label": "Active Label Button 1",
+  "status.buttons.button1.active.url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "status.buttons.button1.inactive.enabled": false,
+  "status.buttons.button1.inactive.label": "Inactive Label Button 1",
+  "status.buttons.button1.inactive.url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "status.buttons.button1.idle.enabled": false,
+  "status.buttons.button1.idle.label": "Idle Label Button 1",
+  "status.buttons.button1.idle.url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "status.buttons.button1.git.active.enabled": true,
+  "status.buttons.button1.git.active.label": "View Repository",
+  "status.buttons.button1.git.active.url": "{git_url}",
+  "status.buttons.button1.git.inactive.enabled": true,
+  "status.buttons.button1.git.inactive.label": "View Repository",
+  "status.buttons.button1.git.inactive.url": "{git_url}",
+  "status.buttons.button1.git.idle.enabled": true,
+  "status.buttons.button1.git.idle.label": "View Repository",
+  "status.buttons.button1.git.idle.url": "{git_url}",
+  "status.buttons.button2.enabled": false,
+  "status.buttons.button2.active.enabled": false,
+  "status.buttons.button2.active.label": "Active Label Button 2",
+  "status.buttons.button2.active.url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "status.buttons.button2.inactive.enabled": false,
+  "status.buttons.button2.inactive.label": "Inactive Label Button 2",
+  "status.buttons.button2.inactive.url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "status.buttons.button2.idle.enabled": false,
+  "status.buttons.button2.idle.label": "Idle Label Button 2",
+  "status.buttons.button2.idle.url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "status.buttons.button2.git.active.enabled": false,
+  "status.buttons.button2.git.active.label": "Git Active Label Button 2",
+  "status.buttons.button2.git.active.url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "status.buttons.button2.git.inactive.enabled": false,
+  "status.buttons.button2.git.inactive.label": "Git Inactive Label Button 2",
+  "status.buttons.button2.git.inactive.url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "status.buttons.button2.git.idle.enabled": false,
+  "status.buttons.button2.git.idle.label": "Git Idle Label Button 2",
+  "status.buttons.button2.git.idle.url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "file.size.round": 2,
+  "file.size.spacer": " ",
+  "behaviour.additionalFileMapping": {},
+  "file.size.humanReadable": true,
+  "file.size.standard": "iec",
+  "enabled": true
+};
+export const getConfig = () => {
+    const config = workspace.getConfiguration("noxrpc");
+    return new Proxy(config, {get(target, prop) {
+        if (prop === "get") return (key: string, fallback?: unknown) => Object.prototype.hasOwnProperty.call(internalDefaults,key) ? internalDefaults[key] : target.get(key,fallback);
+        const value = Reflect.get(target,prop);
+        return typeof value === "function" ? value.bind(target) : value;
+    }}) as ExtensionConfiguration;
+};
