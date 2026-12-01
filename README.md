@@ -44,3 +44,11 @@ Stable releases are checked at startup and every six hours. Installation require
 ## Release process
 
 Update package and lockfile versions and CHANGELOG.md, validate the build, merge into main, and create a matching vX.Y.Z tag. The release workflow packages the VSIX, checksum and release notes.
+
+## Profile identity
+
+Use NoxRPC: Configure Project Profile to set all profile fields through prompts. The optional name is local only. An optional applicationId switches to a separate Discord application; its name is configured in the Discord Developer Portal. Omit applicationId to use the dedicated NoxRPC ID. Privacy mode ignores the project application ID. buttonLabel customizes the GitHub button (1–32 characters).
+
+## One-click release
+
+After merging reviewed code to main, open Actions > Publish NoxRPC release > Run workflow, select main and confirm. The version is taken from package.json, notes from CHANGELOG.md, and the workflow builds and publishes the matching tag, VSIX and checksum. Existing releases are not overwritten. Update package.json, package-lock.json and CHANGELOG.md before each new version. No release is published from an unmerged branch.

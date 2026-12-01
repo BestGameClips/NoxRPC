@@ -19,7 +19,7 @@ export async function activate(ctx: ExtensionContext) {
     }));
     register("enable", async () => { await getConfig().update(CONFIG_KEYS.Enable, true, ConfigurationTarget.Global); await controller.enable(); notify("Presence enabled."); });
     register("disable", async () => { await getConfig().update(CONFIG_KEYS.Enable, false, ConfigurationTarget.Global); await controller.disable(); editor.setStatusBarItem(StatusBarMode.Disabled); notify("Presence disabled."); });
-    register("reconnect", async () => { if (!getConfig().get(CONFIG_KEYS.Enable)) return void window.showWarningMessage("NoxRPC: enable presence first."); await controller.login(); await controller.enable(); notify("Connected to Discord."); });
+    register("reconnect", async () => { if (!getConfig().get(CONFIG_KEYS.Enable)) return void window.showWarningMessage("NoxRPC: enable presence first."); await controller.enable(); notify("Connected to Discord."); });
     register("disconnect", async () => { await controller.destroy(); editor.setStatusBarItem(StatusBarMode.Disconnected); notify("Disconnected from Discord."); });
     register("enablePrivacyMode", async () => { await getConfig().update(CONFIG_KEYS.App.PrivacyMode, true, ConfigurationTarget.Global); refresh(); notify("Privacy mode enabled."); });
     register("disablePrivacyMode", async () => { await getConfig().update(CONFIG_KEYS.App.PrivacyMode, false, ConfigurationTarget.Global); refresh(); notify("Privacy mode disabled."); });
@@ -40,6 +40,9 @@ export async function activate(ctx: ExtensionContext) {
     registerProfiles(ctx, refresh);
     registerUpdates(ctx);
     if (!getConfig().get(CONFIG_KEYS.Enable)) await controller.disable();
+    else refresh();
+    const reconnectTimer = setInterval(() => { if (controller.enabled) refresh(); }, 60000);
+    ctx.subscriptions.push({dispose:()=>clearInterval(reconnectTimer)});
 }
 export async function deactivate() {
     editor.dispose();

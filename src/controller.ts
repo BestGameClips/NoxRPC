@@ -1,256 +1,77 @@
-import { type Disposable, type WindowState, debug, languages, window, workspace } from "vscode";
-import { type SetActivity, type SetActivityResponse, Client } from "@xhayper/discord-rpc";
-import type { GatewayActivityButton } from "discord-api-types/v10";
-import { pureActivity } from "./profiles";
+import { Client, type SetActivity } from "@xhayper/discord-rpc";
+import { workspace } from "vscode";
+import { load, pureActivity } from "./profiles";
 import { getApplicationId } from "./helpers/getApplicationId";
-import { onDiagnosticsChange } from "./activity";
-import { StatusBarMode, editor } from "./editor";
-import { validURL } from "./helpers/validURL";
-import { throttle } from "./helpers/throttle";
-import { logError, logInfo } from "./logger";
-import { CONFIG_KEYS } from "./constants";
 import { getConfig } from "./config";
-import { dataClass } from "./data";
+import { CONFIG_KEYS } from "./constants";
+import { editor, StatusBarMode } from "./editor";
+import { logError, logInfo } from "./logger";
 
 export class RPCController {
-    listeners: Disposable[] = [];
-    enabled = true;
-    canSendActivity = true;
-    manualIdleMode = false;
-    manualIdling = false;
     state: SetActivity = {};
-    debug = false;
-    client: Client;
-
-    private idleTimeout: NodeJS.Timeout | undefined;
-    private iconTimeout: NodeJS.Timeout | undefined;
-    private activityThrottle = throttle(
-        (isViewing?: boolean, isIdling?: boolean) => this.sendActivity(isViewing, isIdling),
-        2000,
-        true
-    );
-
-    constructor(clientId: string, debug = false) {
-        const config = getConfig();
-        this.client = new Client({ clientId });
+    enabled: boolean;
+    debug: boolean;
+    private client?: Client;
+    private currentId = "";
+    private queue: Promise<unknown> = Promise.resolve();
+    private generation = 0;
+    constructor(_clientId: string, debug = false) {
         this.debug = debug;
-        this.manualIdleMode = config.get(CONFIG_KEYS.Status.Idle.Check) === false;
-
-        editor.setStatusBarItem(StatusBarMode.Pending);
-
-        this.enabled = !!clientId && !!config.get(CONFIG_KEYS.Enable);
-        if (this.enabled) this.client.login().catch(async (error: Error) => {
+        this.enabled = !!getConfig().get(CONFIG_KEYS.Enable);
+    }
+    private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+        const task = this.queue.then(fn, fn);
+        this.queue = task.catch(logError);
+        return task;
+    }
+    private async close() {
+        const old = this.client;
+        this.client = undefined;
+        this.currentId = "";
+        if (old) {
+            try { await old.user?.clearActivity(process.pid); } catch {}
+            try { await old.destroy(); } catch {}
+        }
+    }
+    async sendActivity() {
+        const ticket = ++this.generation;
+        return this.enqueue(async () => {
+            if (!this.enabled || ticket !== this.generation) return;
             const config = getConfig();
-
-            logError("Encountered following error while trying to login:", error);
-            editor.setStatusBarItem(StatusBarMode.Disconnected);
-            editor.errorMessageFailedToConnect(config, error);
-            await this.client?.destroy();
-            logInfo("[002] Destroyed Discord RPC client");
-        });
-
-        this.client.on("debug", (...data) => {
-            if (!this.debug) return;
-            logInfo("[003] Debug:", ...data);
-        });
-
-        this.client.on("ready", this.onReady.bind(this));
-        this.client.on("disconnected", this.onDisconnected.bind(this));
-    }
-
-    private onReady() {
-        logInfo("Successfully connected to Discord");
-        this.cleanUp();
-
-        if (this.enabled) void this.enable();
-        editor.setStatusBarItem(StatusBarMode.Succeeded);
-    }
-
-    private onDisconnected() {
-        this.cleanUp();
-        editor.setStatusBarItem(StatusBarMode.Disconnected);
-    }
-
-    private listen() {
-        const config = getConfig();
-
-        const fileSwitch = window.onDidChangeActiveTextEditor((e) => {
-            logInfo("onDidChangeActiveTextEditor()");
-            if (e) {
-                this.activityThrottle.reset();
-                void this.activityThrottle.callable();
-                return;
+            const profile = await load();
+            const privateMode = !workspace.isTrusted || config.get(CONFIG_KEYS.App.PrivacyMode);
+            const id = !privateMode && profile.applicationId ? profile.applicationId : getApplicationId(config).clientId;
+            const next = await pureActivity(this.state, profile);
+            if (!this.enabled || ticket !== this.generation) return;
+            if (!Object.keys(next).length) { await this.close(); this.state = {}; return; }
+            if (!this.client || this.currentId !== id || !this.client.isConnected) {
+                await this.close();
+                if (!this.enabled || ticket !== this.generation) return;
+                editor.setStatusBarItem(StatusBarMode.Pending);
+                const client = new Client({clientId:id});
+                this.client = client;
+                this.currentId = id;
+                client.on("debug", (...data) => { if (this.debug) logInfo(...data); });
+                client.on("disconnected", () => { if (this.client === client) editor.setStatusBarItem(StatusBarMode.Disconnected); });
+                try { await client.login(); } catch (e) { await this.close(); editor.setStatusBarItem(StatusBarMode.Disconnected); throw e; }
             }
-            setTimeout(() => {
-                this.checkIdle(window.state);
-            }, 500);
-        });
-        const fileEdit = workspace.onDidChangeTextDocument((e) => {
-            if (e.document !== dataClass.editor?.document) return;
-            logInfo("onDidChangeTextDocument()");
-            this.activityThrottle.reset();
-            void this.activityThrottle.callable();
-        });
-        const fileSelectionChanged = window.onDidChangeTextEditorSelection((e) => {
-            if (e.textEditor !== dataClass.editor) return;
-            logInfo("onDidChangeTextEditorSelection()");
-            this.activityThrottle.reset();
-            void this.activityThrottle.callable();
-        });
-        const debugStart = debug.onDidStartDebugSession(() => {
-            void this.activityThrottle.callable();
-        });
-        const debugEnd = debug.onDidTerminateDebugSession(() => {
-            void this.activityThrottle.callable();
-        });
-        const diagnosticsChange = languages.onDidChangeDiagnostics(() => onDiagnosticsChange());
-        const changeWindowState = window.onDidChangeWindowState((e: WindowState) => {
-            logInfo("onDidChangeWindowState()");
-            this.checkIdle(e);
-        });
-
-        // fire checkIdle at least once after loading
-        this.checkIdle(window.state);
-
-        if (config.get(CONFIG_KEYS.Status.Problems.Enabled)) this.listeners.push(diagnosticsChange);
-        if (config.get(CONFIG_KEYS.Status.Idle.Check)) this.listeners.push(changeWindowState);
-
-        this.listeners.push(fileSwitch, fileEdit, fileSelectionChanged, debugStart, debugEnd);
-    }
-
-    private checkCanSend(isIdling: boolean): boolean {
-        const config = getConfig();
-        let userId = this.client.user?.id;
-        if (!userId) return false;
-        if (isIdling && config.get(CONFIG_KEYS.Status.Idle.DisconnectOnIdle)) return (this.canSendActivity = false);
-        let whitelistEnabled = config.get(CONFIG_KEYS.App.WhitelistEnabled);
-        if (whitelistEnabled) {
-            let whitelist = config.get(CONFIG_KEYS.App.Whitelist);
-            if (config.get(CONFIG_KEYS.App.whitelistIsBlacklist))
-                if (whitelist!.includes(userId)) return (this.canSendActivity = false);
-                else return (this.canSendActivity = true);
-            else if (!whitelist!.includes(userId)) return (this.canSendActivity = false);
-        }
-        return (this.canSendActivity = true);
-    }
-
-    private checkIdle(windowState: WindowState) {
-        if (!this.enabled) return;
-
-        const config = getConfig();
-
-        if (config.get(CONFIG_KEYS.Status.Idle.Timeout) !== 0) {
-            if (windowState.focused && this.idleTimeout) {
-                clearTimeout(this.idleTimeout);
-                void this.activityThrottle.callable();
-            } else if (config.get(CONFIG_KEYS.Status.Idle.Check)) {
-                this.idleTimeout = setTimeout(
-                    async () => {
-                        if (!config.get(CONFIG_KEYS.Status.Idle.Check)) return;
-
-                        if (
-                            config.get(CONFIG_KEYS.Status.Idle.DisconnectOnIdle) &&
-                            config.get(CONFIG_KEYS.Status.Idle.ResetElapsedTime)
-                        ) {
-                            delete this.state.startTimestamp;
-                        }
-
-                        if (!this.enabled) return;
-
-                        void this.activityThrottle.callable(false, true);
-                    },
-                    config.get(CONFIG_KEYS.Status.Idle.Timeout)! * 1000
-                );
+            if (!this.enabled || ticket !== this.generation) return;
+            const user = this.client?.user;
+            if (!user) return;
+            const list = config.get(CONFIG_KEYS.App.Whitelist) ?? [];
+            if (config.get(CONFIG_KEYS.App.WhitelistEnabled) && (list.includes(user.id) === !!config.get(CONFIG_KEYS.App.whitelistIsBlacklist))) {
+                await user.clearActivity(process.pid); return;
             }
-        }
-    }
-
-    async login() {
-        const { clientId } = getApplicationId(getConfig());
-        if (!clientId) throw new Error("Configure noxrpc.discordApplicationId first");
-        logInfo("[004] Debug:", `Logging in with client ID "${clientId}"`);
-        logInfo("[004] Debug:", "Login - isConnected", this.client.isConnected, "isReady", this.client.clientId);
-        logInfo("[004] Debug:", `Login - ${this.client}`);
-
-        if (this.client.isConnected && this.client.clientId === clientId) return;
-
-        editor.setStatusBarItem(StatusBarMode.Pending);
-
-        if (this.client.clientId !== clientId) await this.updateClientId(clientId);
-        else if (!this.client.isConnected) await this.client.login();
-    }
-
-    async sendActivity(_isViewing = false, isIdling = false): Promise<SetActivityResponse | undefined> {
-        if (!this.enabled) return;
-        if (this.manualIdleMode) isIdling = this.manualIdling;
-        this.checkCanSend(isIdling);
-        this.state = await pureActivity(this.state);
-        if (Object.keys(this.state).length === 0 || !this.canSendActivity) return void this.client.user?.clearActivity(process.pid);
-        this.state.instance = true;
-        if (!this.state || Object.keys(this.state).length === 0 || !this.canSendActivity)
-            return void this.client.user?.clearActivity(process.pid);
-        const filteredButton: GatewayActivityButton[] = [];
-        this.state.buttons = (this.state.buttons ?? []).filter((button) => {
-            const isValid = validURL(button.url);
-            if (!isValid) filteredButton.push(button);
-            return isValid;
+            this.state = next;
+            await user.setActivity({...next,instance:true},process.pid);
+            editor.setStatusBarItem(StatusBarMode.Succeeded);
         });
-
-        if (filteredButton.length > 0)
-            logInfo(
-                "[005]",
-                "Invalid buttons!\n",
-                filteredButton.map((button) => JSON.stringify(button, null, 2)).join("\n")
-            );
-
-        return this.client.user?.setActivity(this.state, process.pid);
     }
-
+    async enable() { this.enabled = true; await this.sendActivity(); }
+    async login() { this.enabled = true; await this.sendActivity(); }
     async disable() {
-        this.enabled = false;
-
-        this.cleanUp();
-        if (this.idleTimeout) clearTimeout(this.idleTimeout);
-        if (this.iconTimeout) clearTimeout(this.iconTimeout);
-
-        await this.client.user?.clearActivity(process.pid);
+        this.enabled = false; ++this.generation;
+        await this.enqueue(async () => { await this.close(); this.state = {}; });
     }
-
-    async enable() {
-        logInfo("[004] Debug:", "Enabling Discord Rich Presence");
-
-        if (!getApplicationId(getConfig()).clientId) return;
-        this.enabled = true;
-
-        await this.login();
-        logInfo("[004] Debug:", "Client Should be logged in");
-        logInfo("[004] Debug:", `Enable - ${this.client}`);
-
-        editor.setStatusBarItem(StatusBarMode.Succeeded);
-
-        logInfo("[004] Debug:", "Enabled - isConnected", this.client.isConnected, "isReady", this.client.clientId);
-        await this.activityThrottle.callable();
-        this.cleanUp();
-        this.listen();
-
-        if (this.iconTimeout) clearTimeout(this.iconTimeout);
-    }
-
-    async updateClientId(clientId: string) {
-        if (this.client.clientId === clientId) return;
-        await this.client.destroy();
-        this.client.clientId = clientId;
-        await this.client.login();
-        if (this.enabled) await this.sendActivity();
-    }
-
-    cleanUp() {
-        for (const listener of this.listeners) listener.dispose();
-        this.listeners = [];
-    }
-
-    async destroy() {
-        await this.disable();
-        await this.client.destroy();
-    }
+    async destroy() { await this.disable(); }
 }

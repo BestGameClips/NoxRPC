@@ -1,26 +1,48 @@
 name: Publish NoxRPC release
 on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Publish the current main version'
+        type: boolean
+        required: true
+        default: false
   push:
     tags: ['v*']
 permissions:
   contents: read
+concurrency:
+  group: noxrpc-release
+  cancel-in-progress: false
 jobs:
   build:
+    if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && inputs.confirm)
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: npm ci
       - name: Validate version and release notes
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          test "$GITHUB_REF_NAME" = "v$VERSION"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$VERSION" = "$(node -p "require('./package-lock.json').version")"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$VERSION"; fi
           git fetch origin main
           git merge-base --is-ancestor HEAD origin/main
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
           awk -v heading="## [$VERSION]" 'index($0,heading)==1 { found=1; next } found && /^## / { exit } found {print}' CHANGELOG.md > release-notes.md
           test -s release-notes.md
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - run: npx vsce package --no-dependencies --out noxrpc.vsix
       - run: sha256sum noxrpc.vsix > noxrpc.vsix.sha256
       - uses: actions/upload-artifact@v4
@@ -42,4 +64,5 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "NoxRPC $GITHUB_REF_NAME" --notes-file release-notes.md noxrpc.vsix noxrpc.vsix.sha256
+          VERSION: ${{ needs.build.outputs.version }}
+        run: gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NoxRPC $VERSION" --notes-file release-notes.md noxrpc.vsix noxrpc.vsix.sha256

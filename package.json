@@ -1,7 +1,7 @@
 {
   "name": "noxrpc",
   "displayName": "NoxRPC",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Privacy-first Discord Rich Presence with per-project profiles",
   "publisher": "BestGameClips",
   "license": "MIT",
@@ -49,7 +49,8 @@
     "onCommand:noxrpc.selectProjectTheme",
     "onCommand:noxrpc.customImages",
     "onCommand:noxrpc.checkUpdates",
-    "onCommand:noxrpc.releaseNotes"
+    "onCommand:noxrpc.releaseNotes",
+    "onCommand:noxrpc.configureProfile"
   ],
   "main": "dist/extension.js",
   "private": true,
@@ -159,6 +160,11 @@
       {
         "command": "noxrpc.releaseNotes",
         "title": "View Release Notes",
+        "category": "NoxRPC"
+      },
+      {
+        "command": "noxrpc.configureProfile",
+        "title": "Configure Project Profile",
         "category": "NoxRPC"
       }
     ],

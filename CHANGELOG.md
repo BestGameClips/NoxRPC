@@ -2,7 +2,22 @@
 
 All NoxRPC releases use semantic versioning. Each release documents added, changed, fixed, removed and security-related behavior as applicable.
 
-## [1.1.0] - Unreleased
+## [1.2.0] - Unreleased
+
+### Added
+- Local profile names, optional per-project Discord application IDs and custom GitHub button labels.
+- Guided project profile configuration covering identity, theme, link, timer and activation.
+- Manual release workflow with automatic version, tag, release title, notes and checksum.
+
+### Changed
+- Serialized Discord connections and activity updates when switching projects.
+- Project application IDs are ignored in privacy mode.
+- Theme image URLs pinned to an immutable commit.
+
+### Validation
+- VSIX packaging and live Discord application switching must be verified before release.
+
+## [1.1.0] - Development history
 
 ### Added
 - Project theme picker and custom image editor.
