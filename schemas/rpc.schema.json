@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "github": {
+      "type": "string",
+      "description": "Public GitHub URL, empty for no button, or auto to explicitly share the current remote."
+    },
+    "showTimestamp": {
+      "type": "boolean"
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "large": {
+          "type": "string"
+        },
+        "small": {
+          "type": "string"
+        }
+      }
+    },
+    "theme": {
+      "enum": [
+        "pure-dark",
+        "cyber-blue",
+        "purple-night",
+        "terminal"
+      ],
+      "default": "pure-dark"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Local profile name; never sent to Discord."
+    },
+    "applicationId": {
+      "type": "string",
+      "pattern": "^[0-9]{17,20}$",
+      "description": "Optional public Discord application ID; controls the Discord activity application name."
+    },
+    "buttonLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "default": "GitHub"
+    }
+  }
+}

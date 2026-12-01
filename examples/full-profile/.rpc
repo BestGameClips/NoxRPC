@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "BestGameClips",
+  "enabled": true,
+  "theme": "pure-dark",
+  "applicationId": "1577265839630057503",
+  "github": "https://github.com/BestGameClips",
+  "buttonLabel": "GitHub",
+  "showTimestamp": true
+}

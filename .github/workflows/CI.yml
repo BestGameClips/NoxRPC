@@ -1,42 +1,21 @@
-name: Continuous Integration
-
+name: Build NoxRPC
 on:
   push:
   pull_request:
-    types: [opened, synchronize, reopened]
-
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
-  check:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Project
-        uses: actions/checkout@v6
-
-      - name: Use Node.js 22
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
-
-      - run: npm install
-
-      - name: Package
-        run: |
-          npx vsce package
-
-      - name: Get Version
-        run: |
-          echo "VERSION=$(node -p "require('./package.json').version")" >> $GITHUB_ENV
-
-      - name: Compute PR suffix
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "PR_SUFFIX=-pr${{ github.event.number }}" >> $GITHUB_ENV
-          else
-            echo "PR_SUFFIX=" >> $GITHUB_ENV
-          fi
-
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+      - run: npm ci
+      - run: npx vsce package --no-dependencies --out noxrpc.vsix
+      - uses: actions/upload-artifact@v4
         with:
-          name: vscord-${{ env.VERSION }}${{ env.PR_SUFFIX }}.vsix
-          path: vscord-*.vsix
+          name: NoxRPC
+          path: noxrpc.vsix
