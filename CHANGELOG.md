@@ -2,7 +2,16 @@
 
 All NoxRPC releases use semantic versioning. Each release documents added, changed, fixed, removed and security-related behavior as applicable.
 
-## [1.2.0] - Unreleased
+## [1.2.1] - Unreleased
+
+### Fixed
+- Fixed activation failure caused by intercepting the read-only, non-configurable get property of VS Code's configuration object.
+- Replaced the configuration Proxy with a separate plain adapter that preserves configuration reads, updates and internal defaults.
+
+### Upgrade
+- Install this VSIX manually if version 1.2.0 cannot activate. Automatic update checks require a working extension host.
+
+## [1.2.0] - Released
 
 ### Added
 - Local profile names, optional per-project Discord application IDs and custom GitHub button labels.

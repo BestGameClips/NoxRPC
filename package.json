@@ -1,7 +1,7 @@
 {
   "name": "noxrpc",
   "displayName": "NoxRPC",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Privacy-first Discord Rich Presence with per-project profiles",
   "publisher": "BestGameClips",
   "license": "MIT",

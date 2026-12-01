@@ -454,11 +454,17 @@ const internalDefaults: Record<string, unknown> = {
   "file.size.standard": "iec",
   "enabled": true
 };
-export const getConfig = () => {
+export const getConfig = (): ExtensionConfiguration => {
     const config = workspace.getConfiguration("noxrpc");
-    return new Proxy(config, {get(target, prop) {
-        if (prop === "get") return (key: string, fallback?: unknown) => Object.prototype.hasOwnProperty.call(internalDefaults,key) ? internalDefaults[key] : target.get(key,fallback);
-        const value = Reflect.get(target,prop);
-        return typeof value === "function" ? value.bind(target) : value;
-    }}) as ExtensionConfiguration;
+    // VS Code returns a frozen configuration object. Wrap a separate plain
+    // object instead of intercepting non-configurable properties on that object.
+    return {
+        get: (key: string, fallback?: unknown) =>
+            Object.prototype.hasOwnProperty.call(internalDefaults, key)
+                ? internalDefaults[key]
+                : config.get(key, fallback),
+        has: (key: string) => Object.prototype.hasOwnProperty.call(internalDefaults, key) || config.has(key),
+        inspect: config.inspect.bind(config),
+        update: config.update.bind(config)
+    } as ExtensionConfiguration;
 };

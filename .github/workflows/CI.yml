@@ -14,6 +14,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - name: Configuration adapter regression test
+        run: node --test tests/config-adapter.test.cjs
       - run: npx vsce package --no-dependencies --out noxrpc.vsix
       - uses: actions/upload-artifact@v4
         with:
